@@ -1,0 +1,44 @@
+name: home-line-patrol
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: home-line-patrol
+  cancel-in-progress: false
+
+jobs:
+  patrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run patrol
+        env:
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST_ID: ${{ secrets.GIST_ID }}
+        run: python patrol.py
+
+      - name: Monthly keepalive (prevents 60-day schedule disable)
+        if: always()
+        run: |
+          if [ ! -f last-run.txt ] || [ $(( ($(date +%s) - $(stat -c %Y last-run.txt)) / 86400 )) -ge 30 ]; then
+            date -u +%FT%TZ > last-run.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add last-run.txt
+            git commit -m "chore: keepalive" || true
+            git push || true
+          fi
